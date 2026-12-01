@@ -59,7 +59,7 @@ namespace Notification.Infrastructure.Services
         /// <returns></returns>
         public async Task MarkFailedAsync(string messageId, string error, CancellationToken cancellationToken)
         {
-            // Find the delivery record for this message.
+            // Find the delivery record for this messageID.
             var deliveryRecord = await _notificationDbContext.EmailDeliveries.FirstOrDefaultAsync(delivery => delivery.MessageId == messageId, cancellationToken);
             // Do not update anything if the delivery record cannot be found.
             if (deliveryRecord == null) { return; } 

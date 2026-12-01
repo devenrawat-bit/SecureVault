@@ -3,6 +3,7 @@
 public interface IEmailDeliveryTracker
 {
     #region Interfaces
+
     /// <summary>
     /// To prevent that the rabbitMQ dont send the same email multiple times, we will create a record in the database to track the delivery status of the email.
     /// If no record exists for the given messageId, create a new record with pending status and return true.

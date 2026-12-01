@@ -10,6 +10,7 @@ using Notification.Infrastructure.Configuration;
 using Notification.Infrastructure.Messaging.Events;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using 
 
 namespace Notification.Infrastructure.Messaging;
 
@@ -19,6 +20,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
     private readonly RabbitMqSettings _settings;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<RabbitMqConsumer> _logger;
+    private readonly AppDbContext _appDbContext;
     #endregion
 
     #region Constructor
@@ -107,6 +109,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         //when the message will come there then this received async will get that message and then process it 
         consumer.ReceivedAsync += async (_, args) =>
         {
+            string? messageId = null;
             try
             {
                 var body = args.Body.ToArray();
@@ -135,7 +138,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                     return;
                 }
                 // Read the unique message ID assigned by the Auth Service publisher.
-                var messageId = args.BasicProperties.MessageId;
+                  messageId = args.BasicProperties.MessageId;
 
                 if (string.IsNullOrWhiteSpace(messageId))
                 {
@@ -194,6 +197,18 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                     request,
                     stoppingToken);
 
+                //now before a call to the ack to the rabbit we first have to mark the mail as sent in the db by calling helper method, if the method fails it will cause issue so we have to add that under the catch block 
+                try
+                {
+                    await emailDeliveryTracker.MarkSentAsync(messageId, stoppingToken);
+                }
+                catch (Exception ex)
+                {
+                    await savechangesasync();
+                    throw;
+                }
+               
+
                 // Acknowledge only after email submission succeeds.
                 await channel.BasicAckAsync(
                     deliveryTag: args.DeliveryTag,
@@ -203,7 +218,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                     "Processed invitation event {InvitationId}.",
                     invitationEvent.InvitationId);
             }
-            catch (Exception ex)
+            catch (Exception ex) //handles email-processing failures.
             {
                 _logger.LogError(
                     ex,
