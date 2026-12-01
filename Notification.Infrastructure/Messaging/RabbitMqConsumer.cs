@@ -10,20 +10,21 @@ using Notification.Infrastructure.Configuration;
 using Notification.Infrastructure.Messaging.Events;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
-using 
 
 namespace Notification.Infrastructure.Messaging;
 
 public sealed class RabbitMqConsumer : BackgroundService //sealed is used now this class won't be inherited by any other 
 {
     #region Private Fields
+
     private readonly RabbitMqSettings _settings;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<RabbitMqConsumer> _logger;
-    private readonly AppDbContext _appDbContext;
+
     #endregion
 
     #region Constructor
+
     public RabbitMqConsumer(
         IOptions<RabbitMqSettings> settings,
         IServiceScopeFactory scopeFactory,
@@ -33,6 +34,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
+
     #endregion
 
     /// <summary>
@@ -51,6 +53,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
             UserName = _settings.Username,
             Password = _settings.Password
         };
+
         //this establish the connection
         await using var connection =
             await factory.CreateConnectionAsync(stoppingToken);
@@ -60,20 +63,26 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                 cancellationToken: stoppingToken);
 
         #region Initial Admin invitation queue configuration
+
         const string exchangeName = "securevault.events";
         const string queueName = "notification.invitation-created";
         const string routingKey = "InvitationCreatedEvent";
+
         #endregion
 
         #region Reset Password Queue Configuration
+
         // New password-reset queue configuration.
         const string passwordResetQueueName =
             "notification.password-reset-requested"; //Our queue name in the rabbit mq
+
         const string passwordResetRoutingKey =
             "PasswordResetRequestedEvent";
+
         #endregion
 
-        #region Invitation Event Consumer 
+        #region Invitation Event Consumer
+
         //check if the exchange is there or not 
         await channel.ExchangeDeclareAsync(
             exchange: exchangeName,
@@ -110,6 +119,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         consumer.ReceivedAsync += async (_, args) =>
         {
             string? messageId = null;
+
             try
             {
                 var body = args.Body.ToArray();
@@ -137,8 +147,9 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
 
                     return;
                 }
+
                 // Read the unique message ID assigned by the Auth Service publisher.
-                  messageId = args.BasicProperties.MessageId;
+                messageId = args.BasicProperties.MessageId;
 
                 if (string.IsNullOrWhiteSpace(messageId))
                 {
@@ -185,6 +196,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
 
                     return;
                 }
+
                 var request = new AdminInvitationEmailRequest
                 {
                     RecipientEmail = invitationEvent.RecipientEmail,
@@ -192,22 +204,41 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                     OrganizationName = invitationEvent.OrganizationName,
                     InvitationLink = invitationEvent.InvitationLink
                 };
-                //call the service to send the invitation that we get from the microservice auth where we get the token and other things.
-                await invitationEmailService.SendAdminInvitationAsync(
-                    request,
-                    stoppingToken);
 
-                //now before a call to the ack to the rabbit we first have to mark the mail as sent in the db by calling helper method, if the method fails it will cause issue so we have to add that under the catch block 
+                //call the service to send the invitation that we get from the microservice auth where we get the token and other things.
+
+                // Send the invitation email.
                 try
                 {
-                    await emailDeliveryTracker.MarkSentAsync(messageId, stoppingToken);
+                    await invitationEmailService.SendAdminInvitationAsync(
+                        request,
+                        stoppingToken);
                 }
-                catch (Exception ex)
+                catch (Exception emailEx)
                 {
-                    await savechangesasync();
+                    // Mark the delivery as failed if sending the email fails.
+                    try
+                    {
+                        await emailDeliveryTracker.MarkFailedAsync(
+                            messageId,
+                            emailEx.Message,
+                            stoppingToken);
+                    }
+                    catch (Exception trackingEx)
+                    {
+                        _logger.LogError(
+                            trackingEx,
+                            "Failed to update invitation email delivery status.");
+                    }
+
                     throw;
                 }
-               
+
+                //now before a call to the ack to the rabbit we first have to mark the mail as sent in the db by calling helper method, if the method fails it will cause issue so we have to add that under the catch block 
+
+                await emailDeliveryTracker.MarkSentAsync(
+                    messageId,
+                    stoppingToken);
 
                 // Acknowledge only after email submission succeeds.
                 await channel.BasicAckAsync(
@@ -244,9 +275,11 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         _logger.LogInformation(
             "Notification Service is consuming queue {QueueName}.",
             queueName);
+
         #endregion
 
         #region Password Reset Event Consumer
+
         // Create a separate consumer for password-reset events.
         var passwordResetConsumer = new AsyncEventingBasicConsumer(channel);
 
@@ -326,6 +359,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
             autoAck: false,
             consumer: passwordResetConsumer,
             cancellationToken: stoppingToken);
+
         //before the received async method above this will run first and create the connection 
 
         _logger.LogInformation(
@@ -335,6 +369,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         await Task.Delay(
             Timeout.Infinite,
             stoppingToken);
+
         #endregion
     }
 }
