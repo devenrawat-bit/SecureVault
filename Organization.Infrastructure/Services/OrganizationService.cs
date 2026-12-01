@@ -34,7 +34,7 @@ namespace Organization.Infrastructure.Services
         {
             var organization = new Organizations
             {
-                Id = Guid.NewGuid(), //This one is the organization id, the frontend doesnt send that our backend gnerates it
+                Id = Guid.NewGuid(), //This one is the organization id, the frontend doesnt send that our backend gnerates it.
                 Name = request.Name,
                 Code = request.Code,
                 IsActive = true,
@@ -47,6 +47,7 @@ namespace Organization.Infrastructure.Services
             await _eventPublisher.PublishAsync(
             new OrganizationCreatedEvent
             {
+                OrganizationName = organization.Name,
                 OrganizationId = organization.Id, //id of the org has been passed from here 
                 AdminEmail = request.AdminEmail,
                 AdminFirstName = request.AdminFirstName,

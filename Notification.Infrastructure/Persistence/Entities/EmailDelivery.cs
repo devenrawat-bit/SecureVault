@@ -9,6 +9,9 @@ public partial class EmailDelivery
 
     public string MessageId { get; set; } = null!;
 
+    //this is nullable as not every notification is realted to the invitation 
+    public Guid? InvitationId { get; set; }
+
     public Guid? UserId { get; set; }
 
     public string RecipientEmail { get; set; } = null!;

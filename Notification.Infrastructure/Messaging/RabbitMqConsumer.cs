@@ -65,7 +65,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
         #region Initial Admin invitation queue configuration
 
         const string exchangeName = "securevault.events";
-        const string queueName = "notification.invitation-created";
+        const string queueName = "notification.invitation-created"; //invitation created for the admin to accept the organisation
         const string routingKey = "InvitationCreatedEvent";
 
         #endregion
@@ -181,6 +181,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                     null,
                     invitationEvent.RecipientEmail,
                     "Invitation",
+                    invitationEvent.InvitationId,
                     stoppingToken);
 
                 if (!canProcess)
@@ -190,6 +191,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                         messageId);
 
                     // Acknowledge the message because this notification should not be processed again.
+                    //tells RabbitMQ: "I have finished processing this specific message successfully—you can safely delete it from the queue now
                     await channel.BasicAckAsync(
                         deliveryTag: args.DeliveryTag,
                         multiple: false);
@@ -260,7 +262,7 @@ public sealed class RabbitMqConsumer : BackgroundService //sealed is used now th
                 // dead-letter queue before production deployment.
                 await channel.BasicNackAsync(
                     deliveryTag: args.DeliveryTag,
-                    multiple: false,
+                    multiple: false, //here the multiple means that if there are multiple messages in the rabbit suppose 1,2 and 3 if 1 message is delivered and then multiple:false then that only message is removed safely from the rabbit queue such that it wont get processed again and the other messages will reserve its state 
                     requeue: false);
             }
         };

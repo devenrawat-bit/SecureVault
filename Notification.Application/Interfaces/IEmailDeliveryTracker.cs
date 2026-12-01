@@ -23,6 +23,7 @@ public interface IEmailDeliveryTracker
     Guid? userId,
     string recipientEmail,
     string notificationType,
+    Guid? invitationId,
     CancellationToken cancellationToken);
 
     /// <summary>

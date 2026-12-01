@@ -28,7 +28,7 @@ namespace Notification.Infrastructure.Services
         /// <param name="notificationType"></param>
         /// <param name="cancellationToken"></param>
         /// <returns></returns>
-        public async Task<bool> CanProcessNotificationAsync(string messageId, Guid? userId, string recipientEmail, string notificationType, CancellationToken cancellationToken)
+        public async Task<bool> CanProcessNotificationAsync(string messageId, Guid? userId, string recipientEmail, string notificationType, Guid? invitationId, CancellationToken cancellationToken)
         {
             // Check whether a delivery record already exists for this message.
             var existingRecord = await _notificationDbContext.EmailDeliveries.FirstOrDefaultAsync(delivery => delivery.MessageId == messageId, cancellationToken);
@@ -44,7 +44,7 @@ namespace Notification.Infrastructure.Services
                 await _notificationDbContext.SaveChangesAsync(cancellationToken); return true; }
 
              // Create a new delivery record when this message has never been processed.
-             var deliveryRecord = new EmailDelivery { MessageId = messageId, UserId = userId, RecipientEmail = recipientEmail, NotificationType = notificationType, Status = "Pending", AttemptCount = 1 };
+             var deliveryRecord = new EmailDelivery { MessageId = messageId, UserId = userId, RecipientEmail = recipientEmail, NotificationType = notificationType, Status = "Pending", AttemptCount = 1, InvitationId=invitationId };
              _notificationDbContext.EmailDeliveries.Add(deliveryRecord);
             await _notificationDbContext.SaveChangesAsync(cancellationToken);
             return true;
